@@ -1,0 +1,59 @@
+# OpenSLO configuration template.
+# Every domain, hostname, client ID, and secret is read from environment variables.
+# Copy to config/config.toml and populate .env from .env.example.
+
+[server]
+listen = "0.0.0.0:8080"
+external_url = "${OPENSLO_EXTERNAL_URL}"
+database = "/data/openslo.db"
+cookie_name = "openslo_session"
+# cookie_domain = "${OPENSLO_COOKIE_DOMAIN}" # Uncomment when forward apps share a parent domain
+session_ttl_secs = 2592000
+secure_cookies = true
+clock_leeway_secs = 60
+
+[oidc]
+issuer = "${OIDC_ISSUER}"
+client_id = "${OPENSLO_OIDC_CLIENT_ID}"
+client_secret = "${OPENSLO_OIDC_CLIENT_SECRET}"
+scopes = "openid profile email groups"
+# Extra OIDC client IDs accepted on POST /_sso/backchannel-logout
+backchannel_client_ids = ["${EXTRA_OIDC_CLIENT_ID}"]
+# Supports classical RSA/ECDSA and post-quantum ML-DSA (FIPS 204).
+allowed_algs = ["RS256", "PS256", "ES256", "ES384", "ML-DSA-65", "ML-DSA-87"]
+# Set true (with allowed_algs = ["ML-DSA-65", "ML-DSA-87"]) once all IdP clients use ML-DSA.
+require_pq = false
+
+# Guard mode: proxies an app with its own OIDC login (incl. WebSockets),
+# rejects revoked/invalid JWT cookies, clears matching cookies, and rewrites logout.
+[[apps]]
+name = "chat"
+hosts = ["${GUARD_APP_HOST}"]
+mode = "guard"
+upstream = "${GUARD_APP_UPSTREAM_URL}"
+client_ids = ["${GUARD_APP_OIDC_CLIENT_ID}"]
+jwt_cookies = ["app_session_at*"]
+clear_cookies = ["app_session_at*", "app_session_rt*"]
+rewrite_logout = true
+logout_path = "/auth/logout"
+login_path = "/login"
+public_url = "${GUARD_APP_PUBLIC_URL}"
+websocket = true
+preserve_host = true
+
+# Broker mode: receives back-channel logout and delivers HMAC-SHA256 signed webhooks.
+[[apps]]
+name = "app-a"
+mode = "broker"
+client_ids = ["${APP_A_OIDC_CLIENT_ID}"]
+revoke_url = "${APP_A_REVOKE_URL}"
+revoke_secret = "${APP_A_REVOKE_SECRET}"
+
+# Forward mode (optional): OpenSLO owns OIDC login (PKCE S256) and injects identity headers.
+# [[apps]]
+# name = "internal-tool"
+# hosts = ["tool.example.com"]
+# mode = "forward"
+# upstream = "http://internal-tool:8080"
+# allowed_groups = ["admin"]
+# websocket = true

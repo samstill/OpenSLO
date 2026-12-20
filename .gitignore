@@ -1,0 +1,18 @@
+# Build artifacts
+target/
+
+# Secrets & local runtime config
+.env
+.env.*
+!.env.example
+config/config.toml
+
+# SQLite state & logs
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Scratch / transcripts
+context.md

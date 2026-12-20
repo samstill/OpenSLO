@@ -1,0 +1,11 @@
+target/
+data/
+.env
+.env.*
+config/config.toml
+*.db
+*.db-wal
+*.db-shm
+*.log
+.git/
+context.md

@@ -1,0 +1,38 @@
+services:
+  openslo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: openslo:local
+    container_name: openslo
+    restart: unless-stopped
+    user: "${PUID:-1001}:${PGID:-1001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    mem_limit: 64m
+    cpus: 0.5
+    env_file:
+      - .env
+    environment:
+      - TZ=${TZ:-UTC}
+      - CONFIG_PATH=/config/config.toml
+      - RUST_LOG=${RUST_LOG:-info}
+    volumes:
+      - ./config/config.toml:/config/config.toml:ro
+      - ./data:/data
+    ports:
+      - "127.0.0.1:${OPENSLO_PORT:-8088}:8080"
+    networks:
+      - media-net
+      - tunnel-net
+
+networks:
+  media-net:
+    external: true
+  tunnel-net:
+    external: true
