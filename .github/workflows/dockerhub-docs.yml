@@ -1,4 +1,4 @@
-name: Sync Docker Hub Description
+name: Sync Docker Hub Image & Description
 
 on:
   push:
@@ -9,40 +9,66 @@ on:
       - .github/workflows/dockerhub-docs.yml
   workflow_dispatch:
 
+permissions:
+  packages: read
+
 jobs:
-  dockerhub-description:
-    name: Update Docker Hub README & description
+  dockerhub-sync:
+    name: Mirror v0.1.0 to Docker Hub & update README
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         env:
           GIT_DEFAULT_HASH: sha256
 
-      - name: Check Docker Hub secrets and sync description
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Validate Docker Hub secrets
         shell: bash
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
-            echo "DOCKERHUB_USERNAME / DOCKERHUB_TOKEN not set; skipping."
-            exit 0
+          set -euo pipefail
+          if [ -z "${DOCKERHUB_USERNAME}" ]; then
+            echo "::error::Missing repository secret DOCKERHUB_USERNAME"
+            exit 1
           fi
-          echo "REPO=$(echo "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')/openslo" >> "$GITHUB_ENV"
+          if [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "::error::Missing repository secret DOCKERHUB_TOKEN"
+            exit 1
+          fi
+          USER_LC="$(echo "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')"
+          echo "DH_USER_LC=${USER_LC}" >> "$GITHUB_ENV"
+          echo "DH_REPO=${USER_LC}/openslo" >> "$GITHUB_ENV"
+
+      - name: Mirror multi-arch GHCR image to Docker Hub
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${DOCKERHUB_TOKEN}" | docker login -u "${DOCKERHUB_USERNAME}" --password-stdin
+          SRC="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          VER="0.1.0"
+          docker buildx imagetools create \
+            -t "${DH_REPO}:${VER}" \
+            -t "${DH_REPO}:latest" \
+            "${SRC}:${VER}"
+          echo "Mirrored ${SRC}:${VER} -> ${DH_REPO}:${VER} and ${DH_REPO}:latest"
 
       - name: Prepare README with image name
-        if: env.REPO != ''
         shell: bash
-        run: |
-          USER_LC="$(echo "${{ secrets.DOCKERHUB_USERNAME }}" | tr '[:upper:]' '[:lower:]')"
-          sed -i "s|<your-dockerhub-user>|${USER_LC}|g" DOCKERHUB.md
+        run: sed -i "s|<your-dockerhub-user>|${DH_USER_LC}|g" DOCKERHUB.md
 
       - name: Update Docker Hub repository description
-        if: env.REPO != ''
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ env.REPO }}
+          repository: ${{ env.DH_REPO }}
           short-description: "Lightweight Rust OIDC Single Logout broker, JWT cookie guard & forward-auth proxy (ML-DSA PQ-ready)"
           readme-filepath: ./DOCKERHUB.md
