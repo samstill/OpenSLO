@@ -1,0 +1,48 @@
+name: Sync Docker Hub Description
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - DOCKERHUB.md
+      - .github/workflows/dockerhub-docs.yml
+  workflow_dispatch:
+
+jobs:
+  dockerhub-description:
+    name: Update Docker Hub README & description
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - name: Check Docker Hub secrets and sync description
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "DOCKERHUB_USERNAME / DOCKERHUB_TOKEN not set; skipping."
+            exit 0
+          fi
+          echo "REPO=$(echo "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')/openslo" >> "$GITHUB_ENV"
+
+      - name: Prepare README with image name
+        if: env.REPO != ''
+        shell: bash
+        run: |
+          USER_LC="$(echo "${{ secrets.DOCKERHUB_USERNAME }}" | tr '[:upper:]' '[:lower:]')"
+          sed -i "s|<your-dockerhub-user>|${USER_LC}|g" DOCKERHUB.md
+
+      - name: Update Docker Hub repository description
+        if: env.REPO != ''
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.REPO }}
+          short-description: "Lightweight Rust OIDC Single Logout broker, JWT cookie guard & forward-auth proxy (ML-DSA PQ-ready)"
+          readme-filepath: ./DOCKERHUB.md
