@@ -34,9 +34,11 @@ flowchart LR
 
 ## Quick Start (Docker Compose)
 
-Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR on every release tag:
+Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are published to Docker Hub and GHCR on every release tag:
 
 ```bash
+docker pull samstill/openslo:latest
+# or
 docker pull ghcr.io/samstill/openslo:latest
 ```
 

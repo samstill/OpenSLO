@@ -65,10 +65,59 @@ jobs:
         run: sed -i "s|<your-dockerhub-user>|${DH_USER_LC}|g" DOCKERHUB.md
 
       - name: Update Docker Hub repository description
-        uses: peter-evans/dockerhub-description@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ env.DH_REPO }}
-          short-description: "Lightweight Rust OIDC Single Logout broker, JWT cookie guard & forward-auth proxy (ML-DSA PQ-ready)"
-          readme-filepath: ./DOCKERHUB.md
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          SHORT_DESC: "Lightweight Rust OIDC Single Logout broker, JWT cookie guard & forward-auth proxy (ML-DSA PQ-ready)"
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
+          user = os.environ["DOCKERHUB_USERNAME"]
+          token = os.environ["DOCKERHUB_TOKEN"]
+          repo = os.environ["DH_REPO"]
+          short_desc = os.environ["SHORT_DESC"]
+          with open("DOCKERHUB.md", "r", encoding="utf-8") as f:
+              full_desc = f.read()
+
+          def post_json(url, payload, headers=None):
+              req = urllib.request.Request(
+                  url,
+                  data=json.dumps(payload).encode("utf-8"),
+                  method="POST",
+                  headers={"Content-Type": "application/json", **(headers or {})},
+              )
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return r.status, json.loads(r.read().decode("utf-8"))
+
+          jwt = None
+          for auth_url, body in [
+              ("https://hub.docker.com/v2/auth/token", {"identifier": user, "secret": token}),
+              ("https://hub.docker.com/v2/users/login/", {"username": user, "password": token}),
+          ]:
+              try:
+                  st, data = post_json(auth_url, body)
+                  jwt = data.get("access_token") or data.get("token")
+                  if jwt:
+                      print(f"Authenticated via {auth_url} (HTTP {st})")
+                      break
+              except urllib.error.HTTPError as e:
+                  print(f"Auth via {auth_url} failed: HTTP {e.code} {e.read().decode('utf-8','replace')[:200]}")
+
+          if not jwt:
+              sys.exit("Failed to obtain Docker Hub JWT token")
+
+          patch_url = f"https://hub.docker.com/v2/repositories/{repo}/"
+          req = urllib.request.Request(
+              patch_url,
+              data=json.dumps({"description": short_desc, "full_description": full_desc}).encode("utf-8"),
+              method="PATCH",
+              headers={"Content-Type": "application/json", "Authorization": f"JWT {jwt}"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  print(f"Updated {repo} description & README (HTTP {r.status})")
+          except urllib.error.HTTPError as e:
+              print(f"PATCH {patch_url} failed: HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
+              sys.exit(1)
+          PY
