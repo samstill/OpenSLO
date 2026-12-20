@@ -34,6 +34,14 @@ flowchart LR
 
 ## Quick Start (Docker Compose)
 
+Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR on every release tag:
+
+```bash
+docker pull ghcr.io/samstill/openslo:latest
+```
+
+Or build locally with Docker Compose:
+
 ```bash
 git clone git@github.com:samstill/OpenSLO.git
 cd OpenSLO
