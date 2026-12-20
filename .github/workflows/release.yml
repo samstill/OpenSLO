@@ -126,7 +126,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create and push manifest tags
+      - name: Create and push GHCR manifest tags
         shell: bash
         run: |
           set -euo pipefail
@@ -141,6 +141,31 @@ jobs:
             -t "${IMAGE}:latest" \
             "${REFS[@]}"
           echo "Published ${IMAGE}:${VER} and ${IMAGE}:latest"
+
+      - name: Mirror multi-arch manifest to Docker Hub (if configured)
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "DOCKERHUB_USERNAME / DOCKERHUB_TOKEN secrets not set; skipping Docker Hub mirror."
+            exit 0
+          fi
+          echo "${DOCKERHUB_TOKEN}" | docker login -u "${DOCKERHUB_USERNAME}" --password-stdin
+          SRC="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          DST="${DOCKERHUB_USERNAME}/openslo"
+          VER="${GITHUB_REF_NAME#v}"
+          REFS=()
+          for f in /tmp/digests/*; do
+            REFS+=("${SRC}@sha256:$(basename "$f")")
+          done
+          docker buildx imagetools create \
+            -t "${DST}:${VER}" \
+            -t "${DST}:latest" \
+            "${REFS[@]}"
+          echo "Published ${DST}:${VER} and ${DST}:latest"
 
   release:
     name: Create GitHub Release
